@@ -71,6 +71,7 @@ export function CalendarScreen({
         calendarVenueFilter={calendarVenueFilter}
         setCalendarVenueFilter={setCalendarVenueFilter}
         venues={store.venues}
+        reservations={store.reservations}
         today={today}
         workingYear={workingYear}
         setWorkingYear={setWorkingYear}

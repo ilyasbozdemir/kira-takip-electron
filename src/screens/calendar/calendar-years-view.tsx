@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Clock,
   DollarSign,
+  Download,
   FileSpreadsheet,
   FolderArchive,
   Plus,
@@ -18,6 +19,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { money, trMonthsShort, type Reservation, type Venue } from "@/lib/rental-store";
+import { downloadICSFile, generateBulkICS } from "@/lib/ics-helper";
 import { toast } from "sonner";
 
 interface CalendarYearsViewProps {
@@ -255,6 +257,32 @@ export const CalendarYearsView: React.FC<CalendarYearsViewProps> = ({
           </div>
 
           <div className="flex items-center gap-3 flex-wrap">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const active = reservations.filter((r) => r.status !== "cancelled");
+                if (active.length === 0) {
+                  toast.warning("Dışa aktarılacak aktif takvim kaydı bulunamadı.");
+                  return;
+                }
+                const ics = generateBulkICS(active, venues, {
+                  calendarName: "VenueKeeper Tüm Takvim Verileri",
+                });
+                downloadICSFile(ics, "tum-takvim.ics");
+                toast.success(`📅 Tüm takvim (${active.length} etkinlik) .ics olarak indirildi.`);
+              }}
+              className={`text-xs h-9 font-semibold gap-1.5 cursor-pointer ${
+                isDark
+                  ? "border-sky-500/40 text-sky-400 bg-sky-950/20 hover:bg-sky-950/40"
+                  : "border-sky-300 text-sky-700 bg-sky-50 hover:bg-sky-100"
+              }`}
+              title="Tüm yıllardaki takvim kayıtlarını tek .ics dosyası olarak indir"
+            >
+              <Download className="h-4 w-4 text-sky-500" />
+              <span>Tüm Takvim (.ics)</span>
+            </Button>
+
             {onOpenExportModal && (
               <Button
                 variant="outline"
@@ -568,6 +596,34 @@ export const CalendarYearsView: React.FC<CalendarYearsViewProps> = ({
                 )}
 
                 <div className="flex items-center gap-1.5 ml-auto">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      const yearEvents = reservations.filter(
+                        (r) => r.status !== "cancelled" && r.date?.startsWith(String(stat.year))
+                      );
+                      if (yearEvents.length === 0) {
+                        toast.warning(`${stat.year} yılı için dışa aktarılacak aktif etkinlik bulunamadı.`);
+                        return;
+                      }
+                      const ics = generateBulkICS(yearEvents, venues, {
+                        calendarName: `VenueKeeper ${stat.year} Yılı Takvimi`,
+                      });
+                      downloadICSFile(ics, `takvim-${stat.year}.ics`);
+                      toast.success(`📅 ${stat.year} yılı (${yearEvents.length} etkinlik) .ics olarak indirildi.`);
+                    }}
+                    className={`text-[11px] h-8 px-2.5 gap-1 font-semibold cursor-pointer ${
+                      isDark
+                        ? "border-sky-500/40 text-sky-400 hover:bg-sky-950/40"
+                        : "border-sky-300 text-sky-700 hover:bg-sky-50"
+                    }`}
+                    title={`${stat.year} yılı takvim verilerini .ics olarak indir`}
+                  >
+                    <Download className="h-3.5 w-3.5" />
+                    <span>.ics</span>
+                  </Button>
                   <Button
                     type="button"
                     size="sm"

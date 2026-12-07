@@ -585,8 +585,7 @@ safeHandle("db:update-reservation-status", (_event, { id, status }: { id: string
 });
 
 safeHandle("db:update-reservation-details", (_event, { id, details }: { id: string; details: any }) => {
-  updateReservationDetails(id, details);
-  return true;
+  return updateReservationDetails(id, details);
 });
 
 safeHandle("db:get-setting", (_event, key: string) => {

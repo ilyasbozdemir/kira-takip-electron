@@ -755,24 +755,113 @@ export function updateReservationStatus(id: string, status: string): void {
   saveWorkspaceIfActive();
 }
 
-export function updateReservationDetails(id: string, details: { receiptNo?: string; paymentMethod?: string; paid?: number; status?: string; note?: string }): void {
+export function updateReservationDetails(
+  id: string,
+  details: {
+    venueId?: string;
+    hallId?: string;
+    date?: string;
+    start?: string;
+    end?: string;
+    customer?: string;
+    phone?: string;
+    email?: string;
+    eventType?: string;
+    price?: number;
+    paid?: number;
+    note?: string;
+    decisionInfo?: string;
+    status?: string;
+    receiptNo?: string;
+    paymentMethod?: string;
+  }
+): { success: boolean; error?: string } {
   if (!db && currentDbPath) initDatabase(currentDbPath);
-  if (details.receiptNo !== undefined) {
-    db!.prepare("UPDATE DATA_Rezervasyon SET receiptNo = ? WHERE id = ?").run(details.receiptNo, id);
+
+  const existing = db!
+    .prepare(
+      "SELECT id, venueId, hallId, date, startTime, endTime, status FROM DATA_Rezervasyon WHERE id = ? AND isDeleted = 0"
+    )
+    .get(id) as
+    | {
+        id: string;
+        venueId: string;
+        hallId: string;
+        date: string;
+        startTime: string;
+        endTime: string;
+        status: string;
+      }
+    | undefined;
+
+  if (!existing) {
+    return { success: false, error: "Güncellenecek rezervasyon kaydı bulunamadı." };
   }
-  if (details.paymentMethod !== undefined) {
-    db!.prepare("UPDATE DATA_Rezervasyon SET paymentMethod = ? WHERE id = ?").run(details.paymentMethod, id);
+
+  const nextHallId = details.hallId ?? existing.hallId;
+  const nextDate = details.date ?? existing.date;
+  const nextStart = details.start ?? existing.startTime;
+  const nextEnd = details.end ?? existing.endTime;
+  const nextStatus = details.status ?? existing.status;
+
+  if (
+    (nextStatus === "confirmed" || !nextStatus) &&
+    (details.hallId !== undefined ||
+      details.date !== undefined ||
+      details.start !== undefined ||
+      details.end !== undefined ||
+      details.status !== undefined)
+  ) {
+    const existingConfirmed = db!
+      .prepare(
+        "SELECT id, start_time, end_time FROM reservations WHERE hall_id = ? AND date = ? AND id != ? AND (status = 'confirmed' OR status IS NULL OR status = '')"
+      )
+      .all(nextHallId, nextDate, id) as Array<{ id: string; start_time: string; end_time: string }>;
+
+    const clash = existingConfirmed.some((x) => overlaps(nextStart, nextEnd, x.start_time, x.end_time));
+    if (clash) {
+      return {
+        success: false,
+        error: "Seçilen tarih ve saat aralığında bu salonda KESİNLEŞMİŞ başka bir etkinlik kaydı var!",
+      };
+    }
   }
-  if (details.paid !== undefined) {
-    db!.prepare("UPDATE DATA_Rezervasyon SET paid = ? WHERE id = ?").run(details.paid, id);
+
+  const fieldMap: Array<[string, any]> = [
+    ["venueId", details.venueId],
+    ["hallId", details.hallId],
+    ["date", details.date],
+    ["startTime", details.start],
+    ["endTime", details.end],
+    ["customer", details.customer],
+    ["phone", details.phone],
+    ["email", details.email],
+    ["eventType", details.eventType],
+    ["price", details.price],
+    ["paid", details.paid],
+    ["note", details.note],
+    ["decisionInfo", details.decisionInfo],
+    ["status", details.status],
+    ["receiptNo", details.receiptNo],
+    ["paymentMethod", details.paymentMethod],
+  ];
+
+  const updates: string[] = [];
+  const params: any[] = [];
+  for (const [col, val] of fieldMap) {
+    if (val !== undefined) {
+      updates.push(`${col} = ?`);
+      params.push(val);
+    }
   }
-  if (details.status !== undefined) {
-    db!.prepare("UPDATE DATA_Rezervasyon SET status = ? WHERE id = ?").run(details.status, id);
+
+  if (updates.length > 0) {
+    params.push(id);
+    db!.prepare(`UPDATE DATA_Rezervasyon SET ${updates.join(", ")} WHERE id = ?`).run(...params);
+    saveWorkspaceIfActive();
   }
-  if (details.note !== undefined) {
-    db!.prepare("UPDATE DATA_Rezervasyon SET note = ? WHERE id = ?").run(details.note, id);
-  }
-  saveWorkspaceIfActive();
+
+  return { success: true };
 }
 
 export function deleteReservation(id: string): { success: boolean } {

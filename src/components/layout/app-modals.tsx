@@ -598,6 +598,7 @@ export function AppModals({
         onClose={() => setSelectedReservation(null)}
         theme={theme}
         store={store}
+        mergedEventTypes={mergedEventTypes}
         hallById={hallById}
         editReceiptNo={editReceiptNo}
         setEditReceiptNo={setEditReceiptNo}

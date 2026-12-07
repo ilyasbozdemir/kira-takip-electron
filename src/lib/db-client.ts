@@ -113,7 +113,10 @@ export const sqliteStore = {
   },
   async updateReservationDetails(id: string, details: any) {
     if (window.electronAPI?.db?.updateReservationDetails) {
-      await window.electronAPI.db.updateReservationDetails(id, details);
+      const res: any = await window.electronAPI.db.updateReservationDetails(id, details);
+      if (res && typeof res === "object" && res.success === false) {
+        throw new Error(res.error || "Rezervasyon güncellenemedi");
+      }
     } else {
       const res = currentStoreData.reservations.find((x) => x.id === id);
       if (res) Object.assign(res, details);

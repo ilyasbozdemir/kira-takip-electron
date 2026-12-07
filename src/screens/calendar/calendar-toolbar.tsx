@@ -1,15 +1,26 @@
 import React from "react";
 import {
+  Calendar,
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
+  Download,
   FileSpreadsheet,
   Grid as GridIcon,
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -18,7 +29,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { toKey, trMonths, type Venue } from "@/lib/rental-store";
+import { toKey, trMonths, type Reservation, type Venue } from "@/lib/rental-store";
+import { downloadICSFile, generateBulkICS } from "@/lib/ics-helper";
 
 interface CalendarToolbarProps {
   theme: "dark" | "light";
@@ -31,6 +43,7 @@ interface CalendarToolbarProps {
   calendarVenueFilter: string;
   setCalendarVenueFilter: (v: string) => void;
   venues: Venue[];
+  reservations?: Reservation[];
   today: Date;
   workingYear?: string;
   setWorkingYear?: (y: string) => void;
@@ -50,6 +63,7 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
   calendarVenueFilter,
   setCalendarVenueFilter,
   venues,
+  reservations = [],
   today,
   workingYear = "2026",
   setWorkingYear,
@@ -74,6 +88,35 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
       id: "calendar-wheel-toast",
       duration: 1000,
     });
+  };
+
+  const handleExportICS = (scope: "year" | "month" | "all") => {
+    const activeList = reservations.filter((r) => r.status !== "cancelled");
+    const yearStr = String(cursor.getFullYear());
+    const monthPrefix = `${yearStr}-${String(cursor.getMonth() + 1).padStart(2, "0")}`;
+
+    let targetList = activeList;
+    let calName = "VenueKeeper Tüm Takvim";
+    let fileName = "tum-takvim.ics";
+
+    if (scope === "year") {
+      targetList = activeList.filter((r) => r.date?.startsWith(yearStr));
+      calName = `VenueKeeper ${yearStr} Yılı Takvimi`;
+      fileName = `takvim-${yearStr}.ics`;
+    } else if (scope === "month") {
+      targetList = activeList.filter((r) => r.date?.startsWith(monthPrefix));
+      calName = `VenueKeeper ${trMonths[cursor.getMonth()]} ${yearStr} Takvimi`;
+      fileName = `takvim-${monthPrefix}.ics`;
+    }
+
+    if (targetList.length === 0) {
+      toast.warning("Seçilen dönem için dışa aktarılacak aktif takvim kaydı bulunamadı.");
+      return;
+    }
+
+    const icsContent = generateBulkICS(targetList, venues, { calendarName: calName });
+    downloadICSFile(icsContent, fileName);
+    toast.success(`📅 ${targetList.length} etkinlik .ics formatında indirildi (${fileName})`);
   };
 
   return (
@@ -326,6 +369,60 @@ export const CalendarToolbar: React.FC<CalendarToolbarProps> = ({
             ))}
           </SelectContent>
         </Select>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="sm"
+              variant="outline"
+              className={`text-xs h-8 font-semibold px-2.5 gap-1.5 cursor-pointer ${
+                theme === "dark"
+                  ? "border-sky-500/40 text-sky-400 hover:bg-sky-950/30"
+                  : "border-sky-600/30 text-sky-700 hover:bg-sky-50"
+              }`}
+              title="Seçili yıl veya tüm takvim verilerini .ics (iCalendar) olarak dışa aktar"
+            >
+              <Calendar className="h-3.5 w-3.5 text-sky-500" />
+              <span className="hidden sm:inline">.ics İndir</span>
+              <ChevronDown className="h-3 w-3 opacity-70" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className={
+              theme === "dark"
+                ? "bg-slate-900 border-slate-800 text-slate-200"
+                : "bg-white border-slate-200 text-slate-900"
+            }
+          >
+            <DropdownMenuLabel className="text-[11px] font-bold opacity-75">
+              iCalendar (.ics) Dışa Aktarım
+            </DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => handleExportICS("year")}
+              className="text-xs cursor-pointer gap-2"
+            >
+              <Download className="h-3.5 w-3.5 text-indigo-500" />
+              <span>Seçili Yıl ({cursor.getFullYear()}) Takvimi (.ics)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onClick={() => handleExportICS("month")}
+              className="text-xs cursor-pointer gap-2"
+            >
+              <Download className="h-3.5 w-3.5 text-sky-500" />
+              <span>Bu Ay ({trMonths[cursor.getMonth()]} {cursor.getFullYear()}) (.ics)</span>
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onClick={() => handleExportICS("all")}
+              className="text-xs cursor-pointer gap-2 font-semibold"
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-emerald-500" />
+              <span>Tüm Takvim Verileri (Tüm Yıllar) (.ics)</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         {onOpenExportModal && (
           <Button

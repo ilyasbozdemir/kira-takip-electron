@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertTriangle,
   Building2,
@@ -10,10 +10,12 @@ import {
   Layers,
   Mail,
   MessageSquare,
+  Pencil,
   Phone,
   Printer,
   QrCode,
   Receipt,
+  Save,
   Trash2,
   User,
   Wallet,
@@ -42,6 +44,7 @@ interface ReservationDrawerProps {
     venues: Venue[];
     personnel?: Array<{ id: string; name: string; title?: string; phone?: string }>;
   };
+  mergedEventTypes?: string[];
   hallById: (id: string) => { name: string } | undefined;
   editReceiptNo: string;
   setEditReceiptNo: (v: string) => void;
@@ -64,6 +67,7 @@ export function ReservationDrawer({
   onClose,
   theme,
   store,
+  mergedEventTypes = ["Düğün", "Nişan", "Kına", "Toplantı", "Konferans", "Sünnet", "Doğum Günü", "Genel Etkinlik"],
   hallById,
   editReceiptNo,
   setEditReceiptNo,
@@ -80,11 +84,93 @@ export function ReservationDrawer({
   onPromptDelete,
   onNavigateToCustomer,
 }: ReservationDrawerProps): React.JSX.Element | null {
+  const [isEditing, setIsEditing] = useState(false);
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [editCustomer, setEditCustomer] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editEventType, setEditEventType] = useState("");
+  const [editVenueId, setEditVenueId] = useState("");
+  const [editHallId, setEditHallId] = useState("");
+  const [editDate, setEditDate] = useState("");
+  const [editStart, setEditStart] = useState("");
+  const [editEnd, setEditEnd] = useState("");
+  const [editPrice, setEditPrice] = useState<number | "">("");
+  const [editDecisionInfo, setEditDecisionInfo] = useState("");
+  const [editNote, setEditNote] = useState("");
+
+  useEffect(() => {
+    if (reservation) {
+      setIsEditing(false);
+      setEditCustomer(reservation.customer || "");
+      setEditPhone(reservation.phone || "");
+      setEditEmail(reservation.email || "");
+      setEditEventType(reservation.eventType || "Genel Etkinlik");
+      setEditVenueId(reservation.venueId || "");
+      setEditHallId(reservation.hallId || "");
+      setEditDate(reservation.date || "");
+      setEditStart(reservation.start || "09:00");
+      setEditEnd(reservation.end || "17:00");
+      setEditPrice(reservation.price ?? 0);
+      setEditDecisionInfo(reservation.decisionInfo || "");
+      setEditNote(reservation.note || "");
+    }
+  }, [reservation?.id]);
+
   if (!reservation) return null;
 
   const isDark = theme === "dark";
   const targetVenue = store.venues.find((v) => v.id === reservation.venueId);
   const targetHall = hallById(reservation.hallId);
+  const editVenueObj = store.venues.find((v) => v.id === editVenueId);
+  const editVenueHalls = editVenueObj?.halls || [];
+
+  const handleSaveEdit = async () => {
+    if (!editCustomer.trim()) {
+      toast.error("Müşteri / Kurum adı boş bırakılamaz.");
+      return;
+    }
+    if (!editVenueId || !editHallId) {
+      toast.error("Lütfen mekan ve salon seçiniz.");
+      return;
+    }
+    if (!editDate || !editStart || !editEnd) {
+      toast.error("Lütfen tarih ve saat aralığını eksiksiz giriniz.");
+      return;
+    }
+    if (hoursBetween(editStart, editEnd) <= 0) {
+      toast.error("Bitiş saati başlangıç saatinden sonra olmalıdır.");
+      return;
+    }
+
+    const updatedFields: Partial<Reservation> = {
+      customer: editCustomer.trim(),
+      phone: editPhone.trim(),
+      email: editEmail.trim(),
+      eventType: editEventType.trim() || "Genel Etkinlik",
+      venueId: editVenueId,
+      hallId: editHallId,
+      date: editDate,
+      start: editStart,
+      end: editEnd,
+      price: Number(editPrice) || 0,
+      decisionInfo: editDecisionInfo.trim(),
+      note: editNote.trim(),
+    };
+
+    try {
+      setIsSavingEdit(true);
+      await updateReservationDetails(reservation.id, updatedFields);
+      setSelectedReservation((prev) => (prev ? { ...prev, ...updatedFields } : null));
+      setIsEditing(false);
+      toast.success("Takvim kaydı başarıyla güncellendi!");
+    } catch (err: any) {
+      toast.error(err?.message || "Kayıt güncellenirken hata oluştu.");
+    } finally {
+      setIsSavingEdit(false);
+    }
+  };
   const manager = targetVenue?.managerName
     ? {
         name: targetVenue.managerName,
@@ -164,23 +250,258 @@ export function ReservationDrawer({
             </div>
           </div>
 
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onClose}
-            className="h-8 w-8 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg cursor-pointer"
-            title="Kapat (ESC)"
-          >
-            <X className="h-4 w-4" />
-          </Button>
+          <div className="flex items-center gap-2">
+            {!isEditing ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setIsEditing(true)}
+                className="h-8 px-3 text-xs font-bold border-indigo-500/40 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-500/10 cursor-pointer gap-1.5"
+                title="Takvim kaydını düzenle"
+              >
+                <Pencil className="h-3.5 w-3.5" /> Kaydı Düzenle
+              </Button>
+            ) : (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setIsEditing(false)}
+                  disabled={isSavingEdit}
+                  className="h-8 px-2.5 text-xs font-semibold cursor-pointer"
+                >
+                  Vazgeç
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleSaveEdit}
+                  disabled={isSavingEdit}
+                  className="h-8 px-3 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer gap-1.5"
+                >
+                  <Save className="h-3.5 w-3.5" /> {isSavingEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
+                </Button>
+              </>
+            )}
+
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onClose}
+              className="h-8 w-8 text-slate-400 hover:text-slate-100 hover:bg-slate-800 rounded-lg cursor-pointer"
+              title="Kapat (ESC)"
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
 
         {/* Modal Body: Spacious 2-Column Grid */}
         <div className="flex-1 overflow-y-auto p-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* LEFT COLUMN: Customer & Venue Details (7 Cols on desktop) */}
+            {/* LEFT COLUMN: Customer & Venue Details OR Edit Form (7 Cols on desktop) */}
             <div className="lg:col-span-7 space-y-4">
-              {/* Customer & Contact Card */}
+              {isEditing ? (
+                <div
+                  className={`p-4 rounded-2xl border space-y-4 ${
+                    isDark
+                      ? "bg-slate-950/70 border-indigo-500/40"
+                      : "bg-indigo-50/40 border-indigo-200 shadow-2xs"
+                  }`}
+                >
+                  <div className="flex items-center justify-between border-b pb-2.5 border-slate-200 dark:border-slate-800">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                      <Pencil className="h-3.5 w-3.5" /> Takvim Kaydı Düzenleme Modu
+                    </h4>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      ID: {reservation.id}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <Label className="text-[11px] font-semibold">Müşteri / Kurum Adı *</Label>
+                      <Input
+                        value={editCustomer}
+                        onChange={(e) => setEditCustomer(e.target.value)}
+                        className="h-8 text-xs mt-1"
+                        placeholder="Müşteri veya kurum adı"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">İletişim Telefonu</Label>
+                      <Input
+                        value={editPhone}
+                        onChange={(e) => setEditPhone(e.target.value)}
+                        className="h-8 text-xs mt-1 font-mono"
+                        placeholder="05XX XXX XX XX"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">E-posta Adresi</Label>
+                      <Input
+                        type="email"
+                        value={editEmail}
+                        onChange={(e) => setEditEmail(e.target.value)}
+                        className="h-8 text-xs mt-1 font-mono"
+                        placeholder="ornek@mail.com"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Etkinlik Türü</Label>
+                      <Select value={editEventType} onValueChange={setEditEventType}>
+                        <SelectTrigger className="h-8 text-xs mt-1">
+                          <SelectValue placeholder="Etkinlik türü seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {Array.from(new Set([...mergedEventTypes, editEventType].filter(Boolean))).map((et) => (
+                            <SelectItem key={et} value={et}>
+                              {et}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Mekan / Tesis *</Label>
+                      <Select
+                        value={editVenueId}
+                        onValueChange={(val) => {
+                          setEditVenueId(val);
+                          const v = store.venues.find((x) => x.id === val);
+                          if (v && v.halls.length > 0) {
+                            const stillExists = v.halls.some((h) => h.id === editHallId);
+                            if (!stillExists) setEditHallId(v.halls[0].id);
+                          } else {
+                            setEditHallId("");
+                          }
+                        }}
+                      >
+                        <SelectTrigger className="h-8 text-xs mt-1">
+                          <SelectValue placeholder="Mekan seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {store.venues.map((v) => (
+                            <SelectItem key={v.id} value={v.id}>
+                              {v.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Salon *</Label>
+                      <Select value={editHallId} onValueChange={setEditHallId}>
+                        <SelectTrigger className="h-8 text-xs mt-1">
+                          <SelectValue placeholder="Salon seçin" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {editVenueHalls.map((h) => (
+                            <SelectItem key={h.id} value={h.id}>
+                              {h.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Etkinlik Tarihi *</Label>
+                      <Input
+                        type="date"
+                        value={editDate}
+                        onChange={(e) => setEditDate(e.target.value)}
+                        className="h-8 text-xs mt-1 font-mono"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <Label className="text-[11px] font-semibold">Başlangıç *</Label>
+                        <Input
+                          type="time"
+                          value={editStart}
+                          onChange={(e) => setEditStart(e.target.value)}
+                          className="h-8 text-xs mt-1 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <Label className="text-[11px] font-semibold">Bitiş *</Label>
+                        <Input
+                          type="time"
+                          value={editEnd}
+                          onChange={(e) => setEditEnd(e.target.value)}
+                          className="h-8 text-xs mt-1 font-mono"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Toplam Tahsis Ücreti (TL)</Label>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        value={editPrice}
+                        onChange={(e) => setEditPrice(e.target.value === "" ? "" : Number(e.target.value))}
+                        className="h-8 text-xs mt-1 font-mono font-bold"
+                      />
+                    </div>
+
+                    <div>
+                      <Label className="text-[11px] font-semibold">Encümen / Karar Dayanağı</Label>
+                      <Input
+                        value={editDecisionInfo}
+                        onChange={(e) => setEditDecisionInfo(e.target.value)}
+                        className="h-8 text-xs mt-1"
+                        placeholder="Örn: 2026/14 sayılı karar"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <Label className="text-[11px] font-semibold">Özel Notlar</Label>
+                    <textarea
+                      value={editNote}
+                      onChange={(e) => setEditNote(e.target.value)}
+                      rows={3}
+                      placeholder="Etkinlik veya tahsis hakkında özel notlar..."
+                      className={`w-full mt-1 rounded-lg border px-3 py-2 text-xs focus:outline-hidden ${
+                        isDark
+                          ? "bg-slate-900 border-slate-800 text-slate-100"
+                          : "bg-white border-slate-300 text-slate-900"
+                      }`}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsEditing(false)}
+                      disabled={isSavingEdit}
+                      className="text-xs h-8 cursor-pointer"
+                    >
+                      Vazgeç
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={handleSaveEdit}
+                      disabled={isSavingEdit}
+                      className="bg-emerald-600 hover:bg-emerald-500 text-white text-xs h-8 font-bold cursor-pointer gap-1.5"
+                    >
+                      <Save className="h-3.5 w-3.5" /> {isSavingEdit ? "Kaydediliyor..." : "Değişiklikleri Kaydet"}
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Customer & Contact Card */}
               <div
                 className={`p-4 rounded-2xl border space-y-3 ${
                   isDark
@@ -404,6 +725,8 @@ export function ReservationDrawer({
                     </div>
                   )}
                 </div>
+              )}
+                </>
               )}
             </div>
 

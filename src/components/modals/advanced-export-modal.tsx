@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/select";
 import { type Reservation, type Venue, money } from "@/lib/rental-store";
 import { exportReservationsToExcel } from "@/lib/export-excel-template";
+import { downloadICSFile, generateBulkICS } from "@/lib/ics-helper";
 import { toast } from "sonner";
 
 interface AdvancedExportModalProps {
@@ -61,7 +62,7 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
 
   const [selectedVenueId, setSelectedVenueId] = useState<string>("all");
   const [selectedHallId, setSelectedHallId] = useState<string>("all");
-  const [dateRangeMode, setDateRangeMode] = useState<"year" | "month" | "upcoming" | "custom">("year");
+  const [dateRangeMode, setDateRangeMode] = useState<"year" | "all" | "month" | "upcoming" | "custom">("year");
   const [customStartDate, setCustomStartDate] = useState<string>(`${workingYear}-01-01`);
   const [customEndDate, setCustomEndDate] = useState<string>(`${workingYear}-12-31`);
   const [statusFilter, setStatusFilter] = useState<string>("all");
@@ -91,7 +92,9 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
       if (statusFilter !== "all" && r.status !== statusFilter) return false;
 
       // 4. Date Range Filter
-      if (dateRangeMode === "year") {
+      if (dateRangeMode === "all") {
+        // Include all years
+      } else if (dateRangeMode === "year") {
         if (!r.date.startsWith(workingYear)) return false;
       } else if (dateRangeMode === "month") {
         if (!r.date.startsWith(currentMonthPrefix)) return false;
@@ -141,7 +144,9 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
       const filterSummary = [
         selectedVenueId === "all" ? "Tüm Tesisler" : `Tesis: ${vObj?.name}`,
         selectedHallId === "all" ? "Tüm Salonlar" : `Salon: ${hObj?.name}`,
-        dateRangeMode === "year"
+        dateRangeMode === "all"
+          ? "Tüm Yıllar (Tüm Takvim)"
+          : dateRangeMode === "year"
           ? `${workingYear} Çalışma Yılı`
           : dateRangeMode === "month"
           ? "Bu Ay"
@@ -188,7 +193,9 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
     const filterSummary = [
       selectedVenueId === "all" ? "Tüm Tesisler" : `Tesis: ${vObj?.name}`,
       selectedHallId === "all" ? "Tüm Salonlar" : `Salon: ${hObj?.name}`,
-      dateRangeMode === "year"
+      dateRangeMode === "all"
+        ? "Tüm Yıllar (Tüm Takvim)"
+        : dateRangeMode === "year"
         ? `${workingYear} Çalışma Yılı`
         : dateRangeMode === "month"
         ? "Bu Ay"
@@ -420,6 +427,7 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
                   className={isDark ? "bg-slate-900 border-slate-800 text-slate-200" : "bg-white border-slate-200 text-slate-900"}
                 >
                   <SelectItem value="year">📅 {workingYear} Çalışma Yılı (Tümü)</SelectItem>
+                  <SelectItem value="all">🌐 Tüm Takvim (Tüm Yıllar)</SelectItem>
                   <SelectItem value="month">🗓️ Bu Ayın Kayıtları</SelectItem>
                   <SelectItem value="upcoming">⏳ Gelecek Etkinlikler</SelectItem>
                   <SelectItem value="custom">✏️ Özel Tarih Aralığı</SelectItem>
@@ -517,7 +525,30 @@ export const AdvancedExportModal: React.FC<AdvancedExportModalProps> = ({
             Kapat
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={filteredData.length === 0}
+              onClick={() => {
+                const active = filteredData.filter((r) => r.status !== "cancelled");
+                if (active.length === 0) {
+                  toast.warning("Seçilen filtrelere uygun aktif .ics kaydı bulunamadı.");
+                  return;
+                }
+                const suffix = dateRangeMode === "year" ? workingYear : dateRangeMode === "all" ? "tum-takvim" : "secili";
+                const ics = generateBulkICS(active, venues, {
+                  calendarName: `VenueKeeper Takvim (${suffix})`,
+                });
+                downloadICSFile(ics, `takvim-${suffix}.ics`);
+                toast.success(`📅 ${active.length} etkinlik .ics formatında indirildi!`);
+              }}
+              className="text-xs h-9 font-semibold gap-1.5 cursor-pointer border-sky-500/40 text-sky-600 dark:text-sky-400 hover:bg-sky-500/10"
+            >
+              <Download className="h-3.5 w-3.5" /> .ics İndir
+            </Button>
+
             <Button
               type="button"
               variant="outline"
